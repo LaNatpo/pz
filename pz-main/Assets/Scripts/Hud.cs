@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Zaliczenie
 {
@@ -85,7 +86,7 @@ namespace Zaliczenie
             {
                 if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space))
                 {
-                    if (LevelProgress.CurrentLevel == 1)
+                    if (LevelProgress.CurrentLevel < 3)
                         StartNextLevel();
                     else
                         RestartLevel();
@@ -419,7 +420,7 @@ namespace Zaliczenie
             EnsureStyles();
             PrepareCyrillic();
 
-            bool hasNextLevel = LevelProgress.CurrentLevel == 1;
+            bool hasNextLevel = LevelProgress.CurrentLevel < 3;
             string primaryButtonText = hasNextLevel ? "NEXT LEVEL" : "PLAY AGAIN";
             string hintText = hasNextLevel
                 ? "Enter — next level          Esc — leave"
@@ -612,7 +613,7 @@ namespace Zaliczenie
 
         void StartNextLevel()
         {
-            LevelProgress.AdvanceToNextLevel();
+            string sceneName = SceneManager.GetActiveScene().name;
             isPaused = false;
             showRiddleScreen = false;
             showWin = false;
@@ -620,12 +621,22 @@ namespace Zaliczenie
                 answerBagIndices[i] = -1;
             Time.timeScale = 1f;
 
+            if (sceneName == "Level1")
+            {
+                LevelProgress.CurrentLevel = 2;
+                LevelLayout.Completed = false;
+                SceneManager.LoadScene("Arena");
+                return;
+            }
+
+            LevelProgress.AdvanceToNextLevel();
             if (ArenaBootstrap.Instance != null)
                 ArenaBootstrap.Instance.RestartArena();
         }
 
         void RestartLevel()
         {
+            string sceneName = SceneManager.GetActiveScene().name;
             LevelLayout.Completed = false;
             isPaused = false;
             showRiddleScreen = false;
@@ -633,6 +644,12 @@ namespace Zaliczenie
             for (int i = 0; i < answerBagIndices.Length; i++)
                 answerBagIndices[i] = -1;
             Time.timeScale = 1f;
+
+            if (sceneName == "Level1")
+            {
+                SceneManager.LoadScene("Level1");
+                return;
+            }
 
             if (ArenaBootstrap.Instance != null)
                 ArenaBootstrap.Instance.RestartArena();

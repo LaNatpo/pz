@@ -124,11 +124,11 @@ namespace Zaliczenie
             {
                 float dx = player.transform.position.x - transform.position.x;
                 float dy = Mathf.Abs(player.transform.position.y - transform.position.y);
-                if (Mathf.Abs(dx) <= attackRange && dy <= 35f)
+                if (Mathf.Abs(dx) <= attackRange * 1.4f && dy <= 40f)
                 {
                     direction = dx >= 0f ? 1 : -1;
                     isAttacking = true;
-                    velocity.x = 0f;
+                    velocity.x = direction * speed * 1.6f;
                     body.linearVelocity = velocity;
                     return;
                 }
@@ -160,8 +160,11 @@ namespace Zaliczenie
 
         bool IsGrounded()
         {
-            Vector2 origin = (Vector2)transform.position + Vector2.up * 2f;
-            return Physics2D.Raycast(origin, Vector2.down, 6f, Player.MapMask()).collider != null;
+            float drop = 28f;
+            if (sprite != null && sprite.sprite != null)
+                drop = sprite.sprite.bounds.extents.y * Mathf.Abs(transform.lossyScale.y) + 12f;
+            Vector2 origin = (Vector2)transform.position + Vector2.up * 4f;
+            return Physics2D.Raycast(origin, Vector2.down, drop, Player.MapMask()).collider != null;
         }
 
         void OnTriggerStay2D(Collider2D other)
@@ -173,8 +176,8 @@ namespace Zaliczenie
             nextAttackTime = Time.time + attackInterval;
 
             Health playerHealth = other.GetComponent<Health>();
-            if (playerHealth != null)
-                playerHealth.DamageTaken(contactDamage);
+            if (playerHealth != null && isAttacking)
+                PlayerHurt.Hit(playerHealth, 3, 4);
         }
 
         void OnDied()

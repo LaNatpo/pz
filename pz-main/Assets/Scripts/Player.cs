@@ -37,7 +37,9 @@ namespace Zaliczenie
             if (playerLayer >= 0)
                 gameObject.layer = playerLayer;
 
-            sprite = gameObject.AddComponent<SpriteRenderer>();
+            sprite = GetComponent<SpriteRenderer>();
+            if (sprite == null)
+                sprite = gameObject.AddComponent<SpriteRenderer>();
             sprite.sortingOrder = 2;
 
             // Ładujemy klatki spoczynku (6 klatek) i ataku (10 klatek)
@@ -56,30 +58,59 @@ namespace Zaliczenie
             }
 
             // Dopasowanie kolizji i paska HP do skali sprite'a (Pivot jest na dole: Bottom Center)
-            BoxCollider2D box = gameObject.AddComponent<BoxCollider2D>();
+            BoxCollider2D box = GetComponent<BoxCollider2D>();
+            if (box == null)
+                box = gameObject.AddComponent<BoxCollider2D>();
             box.size = new Vector2(18f / spriteScale, 26f / spriteScale);
             box.offset = new Vector2(0f, 13f / spriteScale);
 
-            Body = gameObject.AddComponent<Rigidbody2D>();
+            Body = GetComponent<Rigidbody2D>();
+            if (Body == null)
+                Body = gameObject.AddComponent<Rigidbody2D>();
             Body.gravityScale = 0f;
             Body.freezeRotation = true;
             Body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             Body.interpolation = RigidbodyInterpolation2D.Interpolate;
 
-            health = gameObject.AddComponent<Health>();
-            HealthBar bar = new GameObject("HP").AddComponent<HealthBar>();
-            bar.transform.SetParent(transform, false);
-            bar.transform.localScale = Vector3.one / spriteScale;
-            bar.transform.localPosition = new Vector3(0f, 34f / spriteScale, 0f);
+            health = GetComponent<Health>();
+            if (health == null)
+                health = gameObject.AddComponent<Health>();
+
+            Transform existingHp = transform.Find("HP");
+            HealthBar bar;
+            if (existingHp != null)
+            {
+                bar = existingHp.GetComponent<HealthBar>();
+                if (bar == null)
+                    bar = existingHp.gameObject.AddComponent<HealthBar>();
+                existingHp.localScale = Vector3.one / spriteScale;
+                existingHp.localPosition = new Vector3(0f, 34f / spriteScale, 0f);
+            }
+            else
+            {
+                bar = new GameObject("HP").AddComponent<HealthBar>();
+                bar.transform.SetParent(transform, false);
+                bar.transform.localScale = Vector3.one / spriteScale;
+                bar.transform.localPosition = new Vector3(0f, 34f / spriteScale, 0f);
+            }
+
             health.Init(stats.maxHealth);
             bar.Bind(health);
             health.Died += OnDied;
 
-            GameObject weapon = new GameObject("fireball");
-            weapon.transform.SetParent(transform, false);
-            weapon.transform.localScale = Vector3.one / spriteScale;
-            weapon.transform.localPosition = new Vector3(0f, 14f / spriteScale, 0f);
-            weapon.AddComponent<FireballVisual>();
+            Transform existingWeapon = transform.Find("fireball");
+            if (existingWeapon == null)
+            {
+                GameObject weapon = new GameObject("fireball");
+                weapon.transform.SetParent(transform, false);
+                weapon.transform.localScale = Vector3.one / spriteScale;
+                weapon.transform.localPosition = new Vector3(0f, 14f / spriteScale, 0f);
+                weapon.AddComponent<FireballVisual>();
+            }
+            else if (existingWeapon.GetComponent<FireballVisual>() == null)
+            {
+                existingWeapon.gameObject.AddComponent<FireballVisual>();
+            }
 
             movement = new StateMachine();
             movement.Register("idle_state", new IdleState(), this);
@@ -121,7 +152,7 @@ namespace Zaliczenie
             UpdateAnimation();
 
             if (transform.position.y < -400f && health != null && health.Current > 0)
-                health.DamageTaken(health.Current);
+                health.DamageTaken(health.Current, true);
         }
 
         void UpdateAnimation()

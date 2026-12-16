@@ -30,24 +30,19 @@ namespace Zaliczenie
             if (enemyLayer >= 0)
                 gameObject.layer = enemyLayer;
 
-            sprite = gameObject.AddComponent<SpriteRenderer>();
+            sprite = GetComponent<SpriteRenderer>();
+            if (sprite == null)
+                sprite = gameObject.AddComponent<SpriteRenderer>();
             sprite.sortingOrder = 3;
 
-            // Ładujemy 15 klatek lotu nietoperza z pliku Bat_idle 1.ase
-                       // Ładujemy 15 klatek lotu nietoperza z pliku Bat_idle.ase
             flyFrames = Resources.LoadAll<Sprite>("Sprites/Bat_idle");
-            if (flyFrames != null && flyFrames.Length > 0)
-            {
-                sprite.sprite = flyFrames[0];
-            }
-            else
-            {
-                Sprite[] fallback = Resources.LoadAll<Sprite>("Sprites/Bat_front");
-                sprite.sprite = (fallback != null && fallback.Length > 0)
-                    ? fallback[0]
-                    : SpriteBank.LoadSingle("Bat_front");
-            }
+            if (flyFrames == null || flyFrames.Length == 0)
+                flyFrames = Resources.LoadAll<Sprite>("Sprites/Bat_front");
 
+            if (flyFrames != null && flyFrames.Length > 0)
+                sprite.sprite = flyFrames[0];
+            else
+                sprite.sprite = SpriteBank.LoadSingle("Bat_front");
 
             if (sprite.sprite != null && sprite.sprite.pixelsPerUnit > 1f)
             {
@@ -55,21 +50,41 @@ namespace Zaliczenie
                 transform.localScale = Vector3.one * spriteScale;
             }
 
-            CircleCollider2D circle = gameObject.AddComponent<CircleCollider2D>();
+            CircleCollider2D circle = GetComponent<CircleCollider2D>();
+            if (circle == null)
+                circle = gameObject.AddComponent<CircleCollider2D>();
             circle.isTrigger = true;
             circle.radius = 10f / spriteScale;
             circle.offset = new Vector2(0f, 12f / spriteScale);
 
-            Rigidbody2D body = gameObject.AddComponent<Rigidbody2D>();
+            Rigidbody2D body = GetComponent<Rigidbody2D>();
+            if (body == null)
+                body = gameObject.AddComponent<Rigidbody2D>();
             body.bodyType = RigidbodyType2D.Kinematic;
             body.useFullKinematicContacts = true;
 
-            // Pasek życia nad nietoperzem
-            Health health = gameObject.AddComponent<Health>();
-            HealthBar bar = new GameObject("HP").AddComponent<HealthBar>();
-            bar.transform.SetParent(transform, false);
-            bar.transform.localScale = Vector3.one / spriteScale;
-            bar.transform.localPosition = new Vector3(0f, 28f / spriteScale, 0f);
+            Health health = GetComponent<Health>();
+            if (health == null)
+                health = gameObject.AddComponent<Health>();
+
+            Transform existingHp = transform.Find("HP");
+            HealthBar bar;
+            if (existingHp != null)
+            {
+                bar = existingHp.GetComponent<HealthBar>();
+                if (bar == null)
+                    bar = existingHp.gameObject.AddComponent<HealthBar>();
+                existingHp.localScale = Vector3.one / spriteScale;
+                existingHp.localPosition = new Vector3(0f, 28f / spriteScale, 0f);
+            }
+            else
+            {
+                bar = new GameObject("HP").AddComponent<HealthBar>();
+                bar.transform.SetParent(transform, false);
+                bar.transform.localScale = Vector3.one / spriteScale;
+                bar.transform.localPosition = new Vector3(0f, 28f / spriteScale, 0f);
+            }
+
             health.Init(stats.maxHealth);
             bar.Bind(health);
             health.Died += OnDied;
@@ -93,7 +108,24 @@ namespace Zaliczenie
                 sprite.sprite = flyFrames[(int)(animTime * 14f) % flyFrames.Length];
             }
 
-            // Ruch poziomy wzdłuż trasy patrolu oraz falowanie w pionie
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            if (player != null)
+            {
+                float dx = player.transform.position.x - transform.position.x;
+                float dy = player.transform.position.y - transform.position.y;
+                if (Mathf.Abs(dx) < 150f && Mathf.Abs(dy) < 90f)
+                {
+                    direction = dx >= 0f ? 1 : -1;
+                    float step = speed * 1.25f * Time.deltaTime;
+                    float diveX = Mathf.MoveTowards(transform.position.x, player.transform.position.x, step);
+                    float aimY = Mathf.Max(56f, player.transform.position.y + 20f);
+                    float diveY = Mathf.MoveTowards(transform.position.y, aimY, step * 0.7f);
+                    transform.position = new Vector3(diveX, diveY, 0f);
+                    sprite.flipX = direction < 0;
+                    return;
+                }
+            }
+
             float nextX = transform.position.x + direction * speed * Time.deltaTime;
             if (nextX > startX + patrolDistance)
             {
@@ -113,14 +145,15 @@ namespace Zaliczenie
 
         void OnTriggerStay2D(Collider2D other)
         {
-            if (isDead || !other.CompareTag("Player") || Time.time < nextDamageTime)
+            if (isDead || other == null || !other.CompareTag("Player") || Time.time < nextDamageTime)
+                return;
+
+            Health playerHealth = other.GetComponent<Health>();
+            if (playerHealth == null || playerHealth.Current <= 0)
                 return;
 
             nextDamageTime = Time.time + damageInterval;
-
-            Health playerHealth = other.GetComponent<Health>();
-            if (playerHealth != null)
-                playerHealth.DamageTaken(contactDamage);
+            PlayerHurt.Hit(playerHealth, 1, 3);
         }
 
         void OnDied()

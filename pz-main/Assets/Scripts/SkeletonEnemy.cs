@@ -5,8 +5,7 @@ namespace Zaliczenie
 {
     public class SkeletonEnemy : MonoBehaviour
     {
-        public const float Speed = 75f;
-        public const float JumpVelocity = 250f;
+        public const float Speed = 70f;
         const float Gravity = 980f;
 
         public SpawnPoint Home;
@@ -15,68 +14,147 @@ namespace Zaliczenie
         Rigidbody2D body;
         SpriteRenderer sprite;
         Sprite[] walkFrames;
-        Sprite[] deadFrames;
+        Sprite[] attackFrames;
         float frameTime;
+        float attackTimer;
+        float nextHitTime;
+        float nextShotTime;
         int direction = 1;
-        float wanderTimer;
-        float shootCooldown;
+        bool throwing;
+        bool attacking;
         bool isDead;
 
         void Awake()
         {
+            throwing = gameObject.name.IndexOf("throw", System.StringComparison.OrdinalIgnoreCase) >= 0;
             tag = "Enemy";
             int enemyLayer = LayerMask.NameToLayer("Enemy");
             if (enemyLayer >= 0)
                 gameObject.layer = enemyLayer;
 
-            sprite = gameObject.AddComponent<SpriteRenderer>();
+            sprite = GetComponent<SpriteRenderer>();
+            if (sprite == null)
+                sprite = gameObject.AddComponent<SpriteRenderer>();
             sprite.sortingOrder = 2;
-            Sprite[] frames = SpriteBank.SliceHorizontal("Przeciwnik_003", 16, 16);
-            int split = frames.Length > 4 ? frames.Length - 4 : frames.Length;
-            walkFrames = new Sprite[split];
-            deadFrames = new Sprite[frames.Length - split];
-            for (int i = 0; i < frames.Length; i++)
-            {
-                if (i < split)
-                    walkFrames[i] = frames[i];
-                else
-                    deadFrames[i - split] = frames[i];
-            }
-            if (walkFrames.Length > 0)
+
+            walkFrames = LoadStrip(throwing ? "Skeleton_throwing_walk" : "Skeleton_walk");
+            attackFrames = LoadStrip(throwing ? "Skeleton_throwing_attack" : "Skeleton_attack");
+            if (walkFrames.Length == 0)
+                walkFrames = LoadStrip(throwing ? "Skeleton_walk" : "Skeleton_throwing_walk");
+            if (walkFrames.Length == 0)
+                walkFrames = SpriteBank.SliceHorizontal("Przeciwnik_003", 16, 16);
+            if (attackFrames.Length == 0)
+                attackFrames = walkFrames;
+
+            if (walkFrames.Length > 0 && walkFrames[0] != null)
                 sprite.sprite = walkFrames[0];
 
-            CapsuleCollider2D capsule = gameObject.AddComponent<CapsuleCollider2D>();
-            capsule.direction = CapsuleDirection2D.Vertical;
-            capsule.size = new Vector2(12f, 18f);
+            float spriteScale = 1f;
+            if (sprite.sprite != null && sprite.sprite.pixelsPerUnit > 1f)
+            {
+                spriteScale = sprite.sprite.pixelsPerUnit;
+                transform.localScale = Vector3.one * spriteScale;
+            }
 
-            body = gameObject.AddComponent<Rigidbody2D>();
+            CapsuleCollider2D capsule = GetComponent<CapsuleCollider2D>();
+            if (capsule == null)
+                capsule = gameObject.AddComponent<CapsuleCollider2D>();
+            capsule.direction = CapsuleDirection2D.Vertical;
+            capsule.isTrigger = false;
+            if (sprite.sprite != null)
+            {
+                capsule.size = new Vector2(
+                    Mathf.Max(sprite.sprite.bounds.size.x * 0.55f, 12f / spriteScale),
+                    Mathf.Max(sprite.sprite.bounds.size.y * 0.85f, 18f / spriteScale));
+                capsule.offset = sprite.sprite.bounds.center;
+            }
+            else
+            {
+                capsule.size = new Vector2(12f / spriteScale, 18f / spriteScale);
+            }
+
+            CircleCollider2D hit = GetComponent<CircleCollider2D>();
+            if (hit == null)
+                hit = gameObject.AddComponent<CircleCollider2D>();
+            hit.isTrigger = true;
+            if (sprite.sprite != null)
+            {
+                hit.radius = Mathf.Max(0.35f, sprite.sprite.bounds.extents.x * 1.15f);
+                hit.offset = sprite.sprite.bounds.center;
+            }
+            else
+            {
+                hit.radius = 14f / spriteScale;
+                hit.offset = new Vector2(0f, 10f / spriteScale);
+            }
+
+            body = GetComponent<Rigidbody2D>();
+            if (body == null)
+                body = gameObject.AddComponent<Rigidbody2D>();
             body.gravityScale = 0f;
             body.freezeRotation = true;
             body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
 
-            Health health = gameObject.AddComponent<Health>();
-            HealthBar bar = new GameObject("HP").AddComponent<HealthBar>();
-            bar.transform.SetParent(transform, false);
-            bar.transform.localPosition = new Vector3(0f, 14f, 0f);
+            Health health = GetComponent<Health>();
+            if (health == null)
+                health = gameObject.AddComponent<Health>();
+
+            float barScale = Mathf.Abs(transform.localScale.y);
+            if (barScale < 0.01f)
+                barScale = 1f;
+
+            Transform existingHp = transform.Find("HP");
+            HealthBar bar;
+            if (existingHp != null)
+            {
+                bar = existingHp.GetComponent<HealthBar>();
+                if (bar == null)
+                    bar = existingHp.gameObject.AddComponent<HealthBar>();
+            }
+            else
+            {
+                bar = new GameObject("HP").AddComponent<HealthBar>();
+                bar.transform.SetParent(transform, false);
+                existingHp = bar.transform;
+            }
+
+            existingHp.localScale = Vector3.one / barScale;
+            existingHp.localPosition = new Vector3(0f, 14f / barScale, 0f);
             health.Init(stats.maxHealth);
             bar.Bind(health);
             health.Died += OnDied;
 
-            wanderTimer = Random.Range(3f, 8f);
+            direction = ((int)Mathf.Abs(transform.position.x) / 48) % 2 == 0 ? -1 : 1;
+            nextShotTime = 0.6f;
         }
 
         void Update()
         {
-            if (isDead || walkFrames.Length == 0)
+            if (isDead || sprite == null)
                 return;
 
             frameTime += Time.deltaTime;
-            sprite.sprite = walkFrames[(int)(frameTime * 7f) % walkFrames.Length];
+            Sprite[] clip = attacking && attackFrames != null && attackFrames.Length > 0 ? attackFrames : walkFrames;
+            if (clip != null && clip.Length > 0 && clip[0] != null)
+            {
+                float fps = attacking ? 12f : 8f;
+                int index = (int)(frameTime * fps) % clip.Length;
+                if (clip[index] != null)
+                    sprite.sprite = clip[index];
+            }
+
             sprite.flipX = direction < 0;
+            if (attackTimer > 0f)
+                attackTimer -= Time.deltaTime;
+            else
+                attacking = false;
         }
 
         void FixedUpdate()
         {
+            if (body == null)
+                return;
+
             bool grounded = IsGrounded();
             Vector2 velocity = body.linearVelocity;
             if (!grounded)
@@ -84,104 +162,101 @@ namespace Zaliczenie
             else if (velocity.y < 0f)
                 velocity.y = 0f;
 
-            if (!isDead)
+            if (isDead)
             {
-                Wander(grounded, ref velocity);
-                TryJump(grounded, ref velocity);
+                velocity.x = 0f;
+                body.linearVelocity = velocity;
+                return;
+            }
+
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            float dx = 999f;
+            if (player != null)
+                dx = player.transform.position.x - transform.position.x;
+
+            float abs = Mathf.Abs(dx);
+            bool sameBand = player == null || Mathf.Abs(player.transform.position.y - transform.position.y) < 48f;
+
+            if (throwing && player != null && sameBand && abs < 190f && abs > 28f)
+            {
+                direction = dx >= 0f ? 1 : -1;
+                velocity.x = 0f;
+                TryThrow();
+            }
+            else if (!throwing && player != null && sameBand && abs < 120f)
+            {
+                direction = dx >= 0f ? 1 : -1;
+                attacking = true;
+                attackTimer = 0.35f;
+                velocity.x = direction * Speed * 1.65f;
             }
             else
             {
-                velocity.x = Mathf.MoveTowards(velocity.x, 0f, Speed);
+                if (grounded && !HasFloorAhead())
+                    direction *= -1;
+                velocity.x = direction * Speed;
             }
 
             body.linearVelocity = velocity;
         }
 
-        void Wander(bool grounded, ref Vector2 velocity)
+        void TryThrow()
         {
-            wanderTimer -= Time.fixedDeltaTime;
-            if (wanderTimer <= 0f)
-            {
-                direction = Random.Range(0, 2) == 0 ? -1 : 1;
-                wanderTimer = 3f;
-            }
-
-            velocity.x = direction * Speed;
-            if (grounded && !HasFloorAhead())
-            {
-                direction *= -1;
-                velocity.x = direction * Speed;
-                wanderTimer = Random.Range(3f, 8f);
-            }
-
-            if (shootCooldown <= 0f)
-            {
-                shootCooldown = 3f;
-                StartCoroutine(Burst());
-            }
-            else
-            {
-                shootCooldown -= Time.fixedDeltaTime;
-            }
-        }
-
-        void TryJump(bool grounded, ref Vector2 velocity)
-        {
-            if (!grounded)
+            attacking = true;
+            attackTimer = 0.4f;
+            if (Time.time < nextShotTime)
                 return;
 
-            RaycastHit2D wall = Physics2D.Raycast(transform.position, Vector2.right * direction, 25f, Player.MapMask());
-            if (wall.collider != null)
-                velocity.y = JumpVelocity;
+            nextShotTime = Time.time + 1.6f;
+            GameObject bulletObject = new GameObject("skeleton_throw");
+            bulletObject.transform.position = transform.position + new Vector3(direction * 10f, 16f, 0f);
+            Projectile bullet = bulletObject.AddComponent<Projectile>();
+            bullet.direction = direction;
+            bullet.shooter = "Enemy";
+            bullet.damage = PlayerHurt.Portion(1, 2);
+            bullet.speed = 220f;
+            bullet.cooldown = 1.6f;
         }
 
         bool HasFloorAhead()
         {
-            Vector2 origin = (Vector2)transform.position + Vector2.right * direction * 20f;
-            RaycastHit2D hit = Physics2D.Raycast(origin, Vector2.down, 104f, Player.MapMask());
-            return hit.collider != null;
+            Vector2 origin = (Vector2)transform.position + new Vector2(direction * 20f, 10f);
+            return Physics2D.Raycast(origin, Vector2.down, 120f, Player.MapMask()).collider != null;
         }
 
         bool IsGrounded()
         {
-            Vector2 origin = (Vector2)transform.position + Vector2.down * 9f;
-            RaycastHit2D hit = Physics2D.Raycast(origin, Vector2.down, 6f, Player.MapMask());
-            return hit.collider != null;
+            float drop = 36f;
+            if (sprite != null && sprite.sprite != null)
+                drop = sprite.sprite.bounds.extents.y * Mathf.Abs(transform.lossyScale.y) + 14f;
+
+            Vector2 origin = (Vector2)transform.position + Vector2.up * 4f;
+            return Physics2D.Raycast(origin, Vector2.down, drop, Player.MapMask()).collider != null;
         }
 
-        IEnumerator Burst()
+        void OnTriggerStay2D(Collider2D other)
         {
-            for (int i = 0; i < 3; i++)
+            if (isDead || other == null || !other.CompareTag("Player"))
+                return;
+            if (Time.time < nextHitTime)
+                return;
+
+            Health playerHealth = other.GetComponent<Health>();
+            if (playerHealth == null || playerHealth.Current <= 0)
+                return;
+
+            if (throwing)
             {
-                if (isDead)
-                    yield break;
-
-                GameObject bulletObject = new GameObject("small_fireball");
-                float spread = Random.Range(2f, 5f) * (Random.Range(0, 2) == 0 ? -1f : 1f);
-                bulletObject.transform.position = transform.position + new Vector3(0f, spread, 0f);
-                Projectile bullet = bulletObject.AddComponent<Projectile>();
-                bullet.direction = direction;
-                bullet.shooter = "Enemy";
-                bullet.damage = ShotDamage();
-                bullet.speed = 200f;
-                bullet.cooldown = 0.5f;
-
-                if (i < 2)
-                    yield return new WaitForSeconds(0.2f);
-            }
-        }
-
-        int ShotDamage()
-        {
-            GameObject player = GameObject.FindGameObjectWithTag("Player");
-            if (player != null)
-            {
-                Player component = player.GetComponent<Player>();
-                if (component != null && component.stats != null && component.stats.maxHealth > 0)
-                    return Mathf.Max(1, component.stats.maxHealth / 5);
+                nextHitTime = Time.time + 1.2f;
+                PlayerHurt.Hit(playerHealth, 1, 2);
+                return;
             }
 
-            return 200;
+            if (!attacking)
+                return;
+
+            nextHitTime = Time.time + 1.05f;
+            PlayerHurt.Hit(playerHealth, 1, 3);
         }
 
         void OnDied()
@@ -190,12 +265,8 @@ namespace Zaliczenie
                 return;
 
             isDead = true;
-            if (deadFrames.Length > 0)
-                sprite.sprite = deadFrames[deadFrames.Length - 1];
-
-            Collider2D collider = GetComponent<Collider2D>();
-            if (collider != null)
-                collider.enabled = false;
+            foreach (Collider2D col in GetComponents<Collider2D>())
+                col.enabled = false;
 
             if (Home != null)
                 Home.currentEnemies -= 1;
@@ -210,6 +281,14 @@ namespace Zaliczenie
             coin.transform.position = transform.position;
             coin.AddComponent<Coin>();
             Destroy(gameObject);
+        }
+
+        static Sprite[] LoadStrip(string resourceName)
+        {
+            Sprite[] strip = Resources.LoadAll<Sprite>("Sprites/" + resourceName);
+            if (strip != null && strip.Length > 0 && strip[0] != null)
+                return strip;
+            return new Sprite[0];
         }
     }
 }

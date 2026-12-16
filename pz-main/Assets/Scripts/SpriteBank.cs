@@ -67,5 +67,26 @@ namespace Zaliczenie
             solid = Sprite.Create(texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 1f);
             return solid;
         }
+
+        public static void AlignSpriteBottom(Transform target, Sprite sprite, float floorY)
+        {
+            if (target == null || sprite == null)
+                return;
+
+            float scaleY = target.lossyScale.y;
+            if (scaleY < 0f)
+                scaleY = -scaleY;
+            if (scaleY < 0.0001f)
+                scaleY = 1f;
+
+            float worldBottom = target.position.y + sprite.bounds.min.y * scaleY;
+            float delta = floorY - worldBottom;
+            if (delta > -0.001f && delta < 0.001f)
+                return;
+
+            Vector3 position = target.position;
+            position.y += delta;
+            target.position = position;
+        }
     }
 }

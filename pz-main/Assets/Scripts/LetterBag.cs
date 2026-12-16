@@ -19,17 +19,82 @@ namespace Zaliczenie
         static readonly char[] Level2Guaranteed = { 'B', 'R', 'A', 'V', 'E' };
         static readonly char[] Level2Decoy = { 'B', 'R', 'A', 'V', 'E', 'S', 'T', 'O', 'N', 'E' };
 
-        public static int TargetCount => LevelProgress.CurrentLevel == 2 ? Level2TargetCount : Level1TargetCount;
-        public static string Answer => LevelProgress.CurrentLevel == 2 ? Level2Answer : Level1Answer;
-        public static string Riddle => LevelProgress.CurrentLevel == 2 ? Level2Riddle : Level1Riddle;
+        public const int Level3TargetCount = 8;
+        public const string Level3Answer = "QUEST";
+        public const string Level3Riddle = "I start with a question, end in a trial, and I am the journey a hero swears to finish";
+        static readonly char[] Level3Guaranteed = { 'Q', 'U', 'E', 'S', 'T' };
+        static readonly char[] Level3Decoy = { 'Q', 'U', 'E', 'S', 'T', 'A', 'R', 'N', 'O', 'L' };
 
-        static char[] ActiveGuaranteed => LevelProgress.CurrentLevel == 2 ? Level2Guaranteed : Level1Guaranteed;
-        static char[] ActiveDecoy => LevelProgress.CurrentLevel == 2 ? Level2Decoy : Level1Decoy;
+        public static int TargetCount
+        {
+            get
+            {
+                switch (LevelProgress.CurrentLevel)
+                {
+                    case 2: return Level2TargetCount;
+                    case 3: return Level3TargetCount;
+                    default: return Level1TargetCount;
+                }
+            }
+        }
+
+        public static string Answer
+        {
+            get
+            {
+                switch (LevelProgress.CurrentLevel)
+                {
+                    case 2: return Level2Answer;
+                    case 3: return Level3Answer;
+                    default: return Level1Answer;
+                }
+            }
+        }
+
+        public static string Riddle
+        {
+            get
+            {
+                switch (LevelProgress.CurrentLevel)
+                {
+                    case 2: return Level2Riddle;
+                    case 3: return Level3Riddle;
+                    default: return Level1Riddle;
+                }
+            }
+        }
+
+        static char[] ActiveGuaranteed
+        {
+            get
+            {
+                switch (LevelProgress.CurrentLevel)
+                {
+                    case 2: return Level2Guaranteed;
+                    case 3: return Level3Guaranteed;
+                    default: return Level1Guaranteed;
+                }
+            }
+        }
+
+        static char[] ActiveDecoy
+        {
+            get
+            {
+                switch (LevelProgress.CurrentLevel)
+                {
+                    case 2: return Level2Decoy;
+                    case 3: return Level3Decoy;
+                    default: return Level1Decoy;
+                }
+            }
+        }
 
         public static LetterBag Instance { get; private set; }
 
         readonly List<char> collected = new List<char>();
         int nextGuaranteedIndex;
+        int spawnSerial;
 
         public int Count => collected.Count;
         public bool IsFull => collected.Count >= TargetCount;
@@ -57,6 +122,7 @@ namespace Zaliczenie
         {
             collected.Clear();
             nextGuaranteedIndex = 0;
+            spawnSerial = 0;
             Solved = false;
         }
 
@@ -75,7 +141,12 @@ namespace Zaliczenie
             }
 
             char[] decoy = ActiveDecoy;
-            return decoy[Random.Range(0, decoy.Length)];
+            if (decoy == null || decoy.Length == 0)
+                return 'A';
+
+            int index = spawnSerial % decoy.Length;
+            spawnSerial++;
+            return decoy[index];
         }
 
         char FindFirstMissingAnswerLetter()

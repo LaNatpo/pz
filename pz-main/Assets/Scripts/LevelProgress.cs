@@ -6,7 +6,7 @@ namespace Zaliczenie
 
         public static void AdvanceToNextLevel()
         {
-            if (CurrentLevel < 2)
+            if (CurrentLevel < 3)
                 CurrentLevel++;
             LevelLayout.Completed = false;
         }
