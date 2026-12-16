@@ -4,7 +4,7 @@ namespace Zaliczenie
 {
     public class Player : MonoBehaviour
     {
-        public const float Speed = 300f;
+        public const float Speed = 175f;
         public const float JumpVelocity = 400f;
         const float Gravity = 980f;
 

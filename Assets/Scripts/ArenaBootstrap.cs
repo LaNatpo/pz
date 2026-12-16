@@ -7,7 +7,8 @@ namespace Zaliczenie
     {
         public static ArenaBootstrap Instance { get; private set; }
 
-        const string BackgroundSpriteName = "IMG_1062";
+        const string DefaultBackgroundSpriteName = "IMG_1062";
+        const string Level2BackgroundSpriteName = "IMG_1110";
         const int MaxLettersOnLevel = 10;
 
         static readonly string[] DecorNames =
@@ -22,6 +23,17 @@ namespace Zaliczenie
         };
 
         static int spawnedLettersCount;
+
+        static string GetBackgroundSpriteName()
+        {
+            switch (LevelProgress.CurrentLevel)
+            {
+                case 2:
+                    return Level2BackgroundSpriteName;
+                default:
+                    return DefaultBackgroundSpriteName;
+            }
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void StartArena()
@@ -357,7 +369,8 @@ namespace Zaliczenie
 
         static void BuildBackground(Camera camera, Transform level)
         {
-            Sprite bgSprite = SpriteBank.LoadSingle(BackgroundSpriteName);
+            string backgroundSpriteName = GetBackgroundSpriteName();
+            Sprite bgSprite = SpriteBank.LoadSingle(backgroundSpriteName);
             if (bgSprite == null)
                 return;
 
